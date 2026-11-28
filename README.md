@@ -51,6 +51,10 @@ systemverilog-practice/
 │     └── 07_semaphore.sv            ← Semaphore ✅
 │     └── 08_mailbox.sv        ← Mailbox ✅
 │     └── 09_mailbox_transaction.sv    ← Mailbox with transaction class ✅
+├── 📁 testbench/
+│     └── 01_adder_class_based_tb/
+│           ├── add.sv    ← 4-bit adder (DUT) ✅
+│           └── tb.sv     ← Class-based testbench ✅
 ├── 📁 assertions/
 │     └── (coming soon)
 ├── 📁 randomization/
@@ -90,6 +94,7 @@ systemverilog-practice/
 | 24 | Semaphore | randomization | ✅ Done |
 | 25 | Mailbox — Generator & Driver | randomization | ✅ Done |
 | 26 | Mailbox — Transaction, Generator & Driver | randomization | ✅ Done |
+| 27 | Class-Based Testbench — 4-bit Adder | testbench | ✅ Done |
 
 ---
 
@@ -645,6 +650,49 @@ Each `[DRV]` line shows the same `din1` and `din2` as the `[GEN]` line before it
 - The driver loops `forever`, so `join` never completes by itself; the run ends when no events remain
 - This is the generator, transaction and driver structure used in class-based testbenches
 - `dout` is declared in the transaction but not used in this test
+
+---
+
+### 📌 Task 27 — Class-Based Testbench for a 4-bit Adder
+
+**Files:** `testbench/01_adder_class_based_tb/add.sv` and `testbench/01_adder_class_based_tb/tb.sv`
+
+Built a class-based testbench for a registered 4-bit adder. A `generator`
+sends randomized `transaction` objects through a typed mailbox to a
+`driver`, which drives the adder through a virtual interface.
+
+| Component | Role |
+|-----------|------|
+| `add` (DUT) | 4-bit inputs `a` and `b`, 5-bit registered output `sum`, updated on `posedge clk` |
+| `transaction` | `randc bit [3:0] a`, `randc bit [3:0] b`, `bit [4:0] sum`, with `display()` and `copy()` functions |
+| `generator` | Loops 10 times: `randomize()`, `mbx.put(t.copy)`, prints `[GEN]`, then `#20`. Triggers `done` after the loop |
+| `add_if` | Interface with `a`, `b`, `sum` and `clk` |
+| `driver` | `forever` loop: `mbx.get(data)`, waits for `posedge aif.clk`, drives `aif.a` and `aif.b`, prints `[DRV]` |
+| `tb` | 20 ns clock, creates the mailbox, generator and driver, runs both with `fork...join_none`, waits for `done`, then calls `$finish` |
+
+**Expected console output (10 pairs, values are random):**
+
+| Output | Printed by |
+|--------|------------|
+| `[GEN] : DATA SENT TO DRIVER` then `a : X  b: Y  sum : 0` | `generator.run()` at 0, 20, ... 180 ns |
+| `[DRV] : Interface Trigger` then the same `a`, `b` values | `driver.run()`, 10 ns after each `[GEN]` line |
+
+`sum` prints 0 in both places because nothing reads `aif.sum` back into the transaction. The adder output is visible in the waveform as `aif.sum`.
+
+**Key Concepts Used:**
+- `randc` — cyclic random values, so `a` and `b` do not repeat until all 16 values have been used
+- `copy()` — each mailbox entry is a new object, so the generator can reuse `t`
+- `mailbox #(transaction)` — typed mailbox
+- `interface` and `virtual interface` — the driver reaches the DUT pins through `aif`
+- `fork...join_none`, `event done` and `wait(done.triggered)` — runs the components and ends the test
+- `$dumpfile` and `$dumpvars` — waveform dump
+
+**Key Learning:**
+- Generator, driver and DUT communicate only through the mailbox and the interface
+- The driver changes `a` and `b` with nonblocking assignments on the clock edge
+- `join_none` lets the testbench continue while generator and driver run in the background
+- The test ends at 200 ns, when the generator triggers `done`
+- Checking `sum` needs a monitor that samples `aif.sum`
 
 ---
 
